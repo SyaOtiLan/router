@@ -31,6 +31,9 @@ var providerCatalogRefresh20261203JSON []byte
 //go:embed provider_catalog_refresh_20261208.json
 var providerCatalogRefresh20261208JSON []byte
 
+//go:embed provider_catalog_refresh_20261212.json
+var providerCatalogRefresh20261212JSON []byte
+
 func LoadProviderMigrationSeeds(now int64) ([]ProviderSeed, error) {
 	snapshotSeeds, err := unmarshalProviderMigrationSeeds(providerMigrationSnapshotJSON, "provider migration snapshot")
 	if err != nil {
@@ -64,7 +67,11 @@ func LoadProviderMigrationSeeds(now int64) ([]ProviderSeed, error) {
 	if err != nil {
 		return nil, err
 	}
-	seeds := mergeProviderMigrationSeedSets(snapshotSeeds, expansionSeeds, refreshSeeds, correctionSeeds, latestRefreshSeeds, currentRefreshSeeds, googleRefreshSeeds, deepSeekRefreshSeeds)
+	openAIRefreshSeeds, err := unmarshalProviderMigrationSeeds(providerCatalogRefresh20261212JSON, "provider catalog refresh 20261212")
+	if err != nil {
+		return nil, err
+	}
+	seeds := mergeProviderMigrationSeedSets(snapshotSeeds, expansionSeeds, refreshSeeds, correctionSeeds, latestRefreshSeeds, currentRefreshSeeds, googleRefreshSeeds, deepSeekRefreshSeeds, openAIRefreshSeeds)
 	normalized := make([]ProviderSeed, 0, len(seeds))
 	for _, seed := range seeds {
 		seed.ModelDetails = normalizeProviderMigrationSeedModelDetails(

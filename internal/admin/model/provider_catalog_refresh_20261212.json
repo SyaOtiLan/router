@@ -1,0 +1,97 @@
+[
+  {
+    "Provider": "openai",
+    "ModelDetails": [
+      {
+        "model": "gpt-6.3-astra",
+        "type": "text",
+        "tags": [
+          "text",
+          "audio",
+          "reasoning",
+          "tool_calling",
+          "vision",
+          "structured_output"
+        ],
+        "status": "active",
+        "description": "GPT-6.3 Astra 是 OpenAI 面向复杂编程、视觉设计和研究任务的旗舰推理模型。",
+        "supported_endpoints": [
+          "/v1/responses",
+          "/v1/chat/completions"
+        ],
+        "specification": {
+          "version": 1,
+          "endpoints": {
+            "/v1/chat/completions": {
+              "input_modalities": ["text", "image"],
+              "output_modalities": ["text"]
+            },
+            "/v1/responses": {
+              "input_modalities": ["text", "image", "audio"],
+              "output_modalities": ["text"]
+            }
+          }
+        },
+        "input_price": 0.008,
+        "output_price": 0.04,
+        "price_unit": "per_1k_tokens",
+        "currency": "USD",
+        "source": "migration",
+        "source_url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+        "price_components": [
+          {
+            "component": "text_cache_read",
+            "condition": "prompt_tokens_lte=272000",
+            "input_price": 0.0004,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://developers.openai.com/api/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_write",
+            "condition": "prompt_tokens_lte=272000",
+            "input_price": 0.01,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://developers.openai.com/api/docs/pricing",
+            "sort_order": 30
+          },
+          {
+            "component": "text",
+            "condition": "prompt_tokens_gt=272000",
+            "input_price": 0.016,
+            "output_price": 0.06,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://developers.openai.com/api/docs/pricing",
+            "sort_order": 10
+          },
+          {
+            "component": "text_cache_read",
+            "condition": "prompt_tokens_gt=272000",
+            "input_price": 0.0008,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://developers.openai.com/api/docs/pricing",
+            "sort_order": 20
+          },
+          {
+            "component": "text_cache_write",
+            "condition": "prompt_tokens_gt=272000",
+            "input_price": 0.02,
+            "price_unit": "per_1k_tokens",
+            "currency": "USD",
+            "source": "migration",
+            "source_url": "https://developers.openai.com/api/docs/pricing",
+            "sort_order": 30
+          }
+        ]
+      }
+    ]
+  }
+]
