@@ -2455,6 +2455,13 @@ func mainVersionedMigrations() []versionedMigration {
 			Description: "persist task ownership, cancellation and periodic job intervals",
 			Up:          func(tx *gorm.DB) error { return tx.AutoMigrate(&AsyncTask{}, &PeriodicJob{}) },
 		},
+		{
+			Version:     "202612121200_refresh_openai_gpt63_astra_catalog",
+			Description: "upsert the official OpenAI GPT-6.3 Astra model and pricing",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "openai")
+			},
+		},
 	}
 }
 
