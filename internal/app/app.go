@@ -48,14 +48,24 @@ func Run() {
 		logger.SysLog("running in debug mode")
 	}
 
-	// Check required Redis connectivity before applying database migrations.
-	if err := common.InitRedisClient(); err != nil {
-		logger.FatalLog("failed to initialize Redis: " + err.Error())
+	// API and Worker modes require Redis. The one-shot migration mode only
+	// touches PostgreSQL so a Redis outage cannot block schema deployment.
+	if !config.IsMigrationMode() {
+		if err := common.InitRedisClient(); err != nil {
+			logger.FatalLog("failed to initialize Redis: " + err.Error())
+		}
 	}
 
 	// Initialize SQL Database
 	model.InitDB()
 	model.InitLogDB()
+	if config.IsMigrationMode() {
+		logger.SysLog("migration mode completed")
+		if err := model.CloseDB(); err != nil {
+			logger.FatalLog("failed to close database: " + err.Error())
+		}
+		return
+	}
 
 	if err := model.CreateRootAccountIfNeed(); err != nil {
 		logger.FatalLog("database init error: " + err.Error())
@@ -88,7 +98,7 @@ func Run() {
 	executionCtx, stopExecuting := context.WithCancel(context.Background())
 	defer stopExecuting()
 	var workersDone <-chan struct{}
-	if config.IsMasterNode {
+	if config.RunsBackgroundWorkers() {
 		workersDone = task.StartAsyncTaskWorkers(pollCtx, executionCtx)
 		channelcontroller.StartChannelHealthProbeWorker()
 		billingsvc.StartFXAutoSyncWorker()
@@ -98,6 +108,11 @@ func Run() {
 		notificationsvc.StartUserNotificationWorker()
 		billingsvc.StartProcurementRetryWorker()
 		publishersvc.StartPublisherSettlementDeliveryWorker()
+	}
+	if config.IsWorkerMode() {
+		logger.SysLog("worker mode ready")
+		runWorkerProcess(stopPolling, stopExecuting, workersDone)
+		return
 	}
 
 	// Initialize i18n
@@ -156,6 +171,27 @@ func Run() {
 				logger.SysLog("shutdown deadline reached, unfinished tasks will expire")
 			}
 		}
+	}
+}
+
+func runWorkerProcess(stopPolling, stopExecuting context.CancelFunc, workersDone <-chan struct{}) {
+	stopSignals := make(chan os.Signal, 1)
+	signal.Notify(stopSignals, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(stopSignals)
+
+	sig := <-stopSignals
+	stopPolling()
+	logger.SysLogf("received %s, shutting down worker", sig)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if workersDone == nil {
+		return
+	}
+	select {
+	case <-workersDone:
+	case <-shutdownCtx.Done():
+		stopExecuting()
+		logger.SysLog("worker shutdown deadline reached, unfinished tasks will expire")
 	}
 }
 

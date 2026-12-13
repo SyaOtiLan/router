@@ -4,10 +4,24 @@ set -euo pipefail
 cmd="${1:-start}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin_path="$root_dir/build/router"
-log_dir="${ROUTER_LOG_DIR:-$root_dir/logs}"
 pid_dir="$root_dir/run"
-pid_file="$pid_dir/router.pid"
 port="${ROUTER_PORT:-3011}"
+mode="${ROUTER_MODE:-legacy}"
+case "$mode" in
+  legacy)
+    pid_file="$pid_dir/router.pid"
+    default_log_dir="$root_dir/logs"
+    ;;
+  api|worker)
+    pid_file="$pid_dir/router-$mode.pid"
+    default_log_dir="$root_dir/logs/$mode"
+    ;;
+  *)
+    pid_file="$pid_dir/router-$mode.pid"
+    default_log_dir="$root_dir/logs"
+    ;;
+esac
+log_dir="${ROUTER_LOG_DIR:-$default_log_dir}"
 stop_timeout_seconds="${STOP_TIMEOUT_SECONDS:-30}"
 force_stop_timeout_seconds="${FORCE_STOP_TIMEOUT_SECONDS:-5}"
 
@@ -48,10 +62,21 @@ start() {
   fi
 
   cd "$root_dir"
-  nohup "$bin_path" --port "$port" --log-dir "$log_dir" \
+  case "$mode" in
+    legacy|api|worker) ;;
+    *)
+      echo "ROUTER_MODE must be one of legacy, api, or worker." >&2
+      exit 1
+      ;;
+  esac
+  nohup "$bin_path" --mode "$mode" --port "$port" --log-dir "$log_dir" \
     >>"$log_dir/starter.log" 2>&1 &
   echo $! > "$pid_file"
-  echo "Router started (pid $(cat "$pid_file")), port $port."
+  if [[ "$mode" == worker ]]; then
+    echo "Router worker started (pid $(cat "$pid_file"))."
+  else
+    echo "Router started (pid $(cat "$pid_file")), port $port."
+  fi
 }
 
 stop() {

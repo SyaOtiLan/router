@@ -343,15 +343,31 @@ func LoadAppConfig(path string) (*AppConfig, error) {
 }
 
 func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error {
+	return ApplyAppConfigForMode(cfg, portFlagSet, logDirFlagSet, config.RuntimeModeLegacy)
+}
+
+func ApplyAppConfigForMode(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode config.RuntimeMode) error {
+	switch mode {
+	case config.RuntimeModeLegacy, config.RuntimeModeMigrate, config.RuntimeModeAPI, config.RuntimeModeWorker:
+	default:
+		return fmt.Errorf("invalid runtime mode: %q", mode)
+	}
+	return applyAppConfig(cfg, portFlagSet, logDirFlagSet, mode)
+}
+
+func applyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool, mode config.RuntimeMode) error {
 	if cfg == nil {
 		return errors.New("app config is nil")
 	}
 
 	if !portFlagSet {
-		if cfg.Server.Port <= 0 {
+		if mode == config.RuntimeModeMigrate {
+			*Port = 3011
+		} else if cfg.Server.Port <= 0 {
 			return fmt.Errorf("invalid server.port: %d", cfg.Server.Port)
+		} else {
+			*Port = cfg.Server.Port
 		}
-		*Port = cfg.Server.Port
 	}
 	if !logDirFlagSet {
 		*LogDir = strings.TrimSpace(cfg.Server.LogDir)
@@ -418,7 +434,7 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 	RedisMasterName = strings.TrimSpace(cfg.Redis.MasterName)
 	RedisPassword = strings.TrimSpace(cfg.Redis.Password)
 	RedisSentinelPassword = cfg.Redis.SentinelPassword
-	if RedisConnString == "" {
+	if RedisConnString == "" && mode != config.RuntimeModeMigrate {
 		return errors.New("redis.conn_string is required")
 	}
 
@@ -477,7 +493,13 @@ func ApplyAppConfig(cfg *AppConfig, portFlagSet bool, logDirFlagSet bool) error 
 	}
 
 	nodeType := strings.ToLower(strings.TrimSpace(cfg.Node.Type))
+	config.Mode = mode
 	config.IsMasterNode = nodeType != "slave"
+	if mode == config.RuntimeModeAPI || mode == config.RuntimeModeMigrate {
+		config.IsMasterNode = false
+	} else if mode == config.RuntimeModeWorker {
+		config.IsMasterNode = true
+	}
 	config.RequestInterval = time.Duration(cfg.Node.PollingIntervalSeconds) * time.Second
 
 	config.RelayTimeout = cfg.Relay.TimeoutSeconds

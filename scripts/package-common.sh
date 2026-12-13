@@ -99,7 +99,7 @@ package_finish_artifact() {
   find "$PACKAGE_DIR" -type d -name __pycache__ -prune -exec rm -rf {} +
   find "$PACKAGE_DIR" -type f -name '*.pyc' -delete
   if [[ "$type" == service ]]; then
-    for path in scripts/starter.sh scripts/health-check.sh scripts/test.sh; do
+    for path in scripts/starter.sh scripts/health-check.sh scripts/test.sh scripts/upgrade.sh scripts/migrate.sh; do
       [[ -f "$PACKAGE_DIR/$path" ]] || package_fail "$PACKAGE_UNIT is missing $path"
     done
   fi

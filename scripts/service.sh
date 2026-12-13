@@ -3,10 +3,25 @@ set -euo pipefail
 
 command_name="${1:-status}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-service_name="${ROUTER_SERVICE_NAME:-yeying-router-localhost}"
 binary_path="${ROUTER_BINARY:-$root_dir/build/router}"
 port="${ROUTER_PORT:-3011}"
-log_dir="${ROUTER_LOG_DIR:-$root_dir/logs}"
+mode="${ROUTER_MODE:-legacy}"
+case "$mode" in
+  legacy)
+    default_service_name="yeying-router-localhost"
+    default_log_dir="$root_dir/logs"
+    ;;
+  api|worker)
+    default_service_name="yeying-router-$mode-localhost"
+    default_log_dir="$root_dir/logs/$mode"
+    ;;
+  *)
+    default_service_name="yeying-router-localhost"
+    default_log_dir="$root_dir/logs"
+    ;;
+esac
+service_name="${ROUTER_SERVICE_NAME:-$default_service_name}"
+log_dir="${ROUTER_LOG_DIR:-$default_log_dir}"
 
 die() {
   echo "Error: $*" >&2
@@ -47,6 +62,8 @@ macos_plist() {
   <key>ProgramArguments</key>
   <array>
     <string>$binary_path</string>
+    <string>--mode</string>
+    <string>$mode</string>
     <string>--port</string>
     <string>$port</string>
     <string>--log-dir</string>
@@ -80,9 +97,10 @@ Wants=network-online.target
 Type=simple
 User=$user_name
 WorkingDirectory=$root_dir
-ExecStart=$binary_path --port $port --log-dir $log_dir
+ExecStart=$binary_path --mode $mode --port $port --log-dir $log_dir
 Restart=always
 RestartSec=5
+Environment=ROUTER_MODE=$mode
 Environment=ROUTER_PORT=$port
 Environment=ROUTER_LOG_DIR=$log_dir
 
@@ -184,6 +202,10 @@ linux_status() {
 }
 
 require_safe_service_name
+case "$mode" in
+  legacy|api|worker) ;;
+  *) die "ROUTER_MODE must be one of legacy, api, or worker." ;;
+esac
 case "$(uname -s)" in
   Darwin)
     case "$command_name" in

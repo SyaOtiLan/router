@@ -136,8 +136,8 @@ func renameChannelPersistenceTables(tx *gorm.DB) error {
 	return nil
 }
 
-func runMainVersionedMigrations(db *gorm.DB) error {
-	migrations := []versionedMigration{
+func mainVersionedMigrations() []versionedMigration {
+	return []versionedMigration{
 		{
 			Version:     "202612071200_channel_probe_observations",
 			Description: "persist idempotent five-minute channel health probe observations",
@@ -2455,8 +2455,22 @@ func runMainVersionedMigrations(db *gorm.DB) error {
 			Description: "persist task ownership, cancellation and periodic job intervals",
 			Up:          func(tx *gorm.DB) error { return tx.AutoMigrate(&AsyncTask{}, &PeriodicJob{}) },
 		},
+		{
+			Version:     "202612121200_refresh_openai_gpt63_astra_catalog",
+			Description: "upsert the official OpenAI GPT-6.3 Astra model and pricing",
+			Up: func(tx *gorm.DB) error {
+				return upsertProviderMigrationProvidersWithDB(tx, "openai")
+			},
+		},
 	}
-	return runVersionedMigrations(db, migrationScopeMain, migrations)
+}
+
+func runMainVersionedMigrations(db *gorm.DB) error {
+	return runVersionedMigrations(db, migrationScopeMain, mainVersionedMigrations())
+}
+
+func ensureMainVersionedMigrationsCurrent(db *gorm.DB) error {
+	return ensureVersionedMigrationsCurrent(db, migrationScopeMain, mainVersionedMigrations())
 }
 
 func correctDeepSeekFlashChannelTypeWithDB(tx *gorm.DB) error {
@@ -3781,8 +3795,8 @@ func backfillLogRouteModelNamesWithDB(db *gorm.DB) error {
 	`).Error
 }
 
-func runLogVersionedMigrations(db *gorm.DB) error {
-	migrations := []versionedMigration{
+func logVersionedMigrations() []versionedMigration {
+	return []versionedMigration{
 		{
 			Version:     "202609231030_log_personal_provider_routing",
 			Description: "add personal provider route source fields to request logs",
@@ -3962,10 +3976,60 @@ func runLogVersionedMigrations(db *gorm.DB) error {
 			},
 		},
 	}
-	return runVersionedMigrations(db, migrationScopeLog, migrations)
+}
+
+func runLogVersionedMigrations(db *gorm.DB) error {
+	return runVersionedMigrations(db, migrationScopeLog, logVersionedMigrations())
+}
+
+func ensureLogVersionedMigrationsCurrent(db *gorm.DB) error {
+	return ensureVersionedMigrationsCurrent(db, migrationScopeLog, logVersionedMigrations())
 }
 
 func runVersionedMigrations(db *gorm.DB, scope string, migrations []versionedMigration) error {
+	if db != nil && db.Dialector.Name() == "postgres" {
+		return db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(719883, hashtext(?))", scope).Error; err != nil {
+				return err
+			}
+			return runVersionedMigrationsUnlocked(tx, scope, migrations)
+		})
+	}
+	return runVersionedMigrationsUnlocked(db, scope, migrations)
+}
+
+func ensureVersionedMigrationsCurrent(db *gorm.DB, scope string, migrations []versionedMigration) error {
+	if db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	keepVersions, err := configuredMigrationVersions(migrations)
+	if err != nil {
+		return err
+	}
+	if !db.Migrator().HasTable(&SchemaMigration{}) {
+		return fmt.Errorf("migration table %s is missing", SchemaMigration{}.TableName())
+	}
+	var applied []SchemaMigration
+	if err := db.Where("scope = ?", scope).Find(&applied).Error; err != nil {
+		return err
+	}
+	appliedSet := make(map[string]struct{}, len(applied))
+	for _, item := range applied {
+		appliedSet[item.Version] = struct{}{}
+	}
+	missing := make([]string, 0)
+	for _, version := range keepVersions {
+		if _, ok := appliedSet[version]; !ok {
+			missing = append(missing, version)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("database schema is missing migrations for %s: %s", scope, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func runVersionedMigrationsUnlocked(db *gorm.DB, scope string, migrations []versionedMigration) error {
 	if db == nil {
 		return fmt.Errorf("database handle is nil")
 	}

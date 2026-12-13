@@ -1,12 +1,96 @@
 package model
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/yeying-community/router/common/config"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestEnsureVersionedMigrationsCurrentRejectsMissingVersion(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	if err := db.AutoMigrate(&SchemaMigration{}); err != nil {
+		t.Fatal(err)
+	}
+	migrations := []versionedMigration{
+		{Version: "one", Description: "one", Up: func(*gorm.DB) error { return nil }},
+		{Version: "two", Description: "two", Up: func(*gorm.DB) error { return nil }},
+	}
+	if err := db.Create(&SchemaMigration{Scope: migrationScopeMain, Version: "one", Description: "one"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureVersionedMigrationsCurrent(db, migrationScopeMain, migrations); err == nil || !strings.Contains(err.Error(), "two") {
+		t.Fatalf("ensure current error = %v, want missing version", err)
+	}
+}
+
+func TestEnsureVersionedMigrationsCurrentAcceptsAllVersions(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	if err := db.AutoMigrate(&SchemaMigration{}); err != nil {
+		t.Fatal(err)
+	}
+	migrations := []versionedMigration{
+		{Version: "one", Description: "one", Up: func(*gorm.DB) error { return nil }},
+		{Version: "two", Description: "two", Up: func(*gorm.DB) error { return nil }},
+	}
+	for _, version := range []string{"one", "two"} {
+		if err := db.Create(&SchemaMigration{Scope: migrationScopeMain, Version: version, Description: version}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ensureVersionedMigrationsCurrent(db, migrationScopeMain, migrations); err != nil {
+		t.Fatalf("ensure current: %v", err)
+	}
+}
+
+func TestRunVersionedMigrationsIsIdempotent(t *testing.T) {
+	db := newProviderMigrationTestDB(t)
+	called := 0
+	migrations := []versionedMigration{{
+		Version:     "one",
+		Description: "one",
+		Up: func(tx *gorm.DB) error {
+			called++
+			return tx.Exec("CREATE TABLE migration_fixture (id integer)").Error
+		},
+	}}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+		t.Fatal(err)
+	}
+	if err := runVersionedMigrations(db, migrationScopeMain, migrations); err != nil {
+		t.Fatal(err)
+	}
+	if called != 1 {
+		t.Fatalf("migration callback called %d times, want 1", called)
+	}
+	var count int64
+	if err := db.Model(&SchemaMigration{}).Where("scope = ? AND version = ?", migrationScopeMain, "one").Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("migration record count = %d, want 1", count)
+	}
+}
+
+func TestMainVersionedMigrationsExposeCurrentCatalog(t *testing.T) {
+	if len(mainVersionedMigrations()) == 0 || len(logVersionedMigrations()) == 0 {
+		t.Fatal("migration catalogs must not be empty")
+	}
+	for _, migrations := range [][]versionedMigration{mainVersionedMigrations(), logVersionedMigrations()} {
+		seen := map[string]struct{}{}
+		for _, migration := range migrations {
+			if migration.Version == "" || migration.Up == nil {
+				t.Fatalf("invalid migration: %+v", migration)
+			}
+			if _, exists := seen[migration.Version]; exists {
+				t.Fatalf("duplicate migration version %s", migration.Version)
+			}
+			seen[migration.Version] = struct{}{}
+		}
+	}
+}
 
 func TestCorrectDeepSeekFlashChannelTypeRestoresTextEndpointCandidates(t *testing.T) {
 	db := newProviderMigrationTestDB(t)

@@ -7,6 +7,18 @@ import (
 	"github.com/google/uuid"
 )
 
+// RuntimeMode selects which responsibilities a Router process owns. An empty
+// mode keeps the historical node.type behavior until the compatibility path is
+// removed in a later release.
+type RuntimeMode string
+
+const (
+	RuntimeModeLegacy  RuntimeMode = "legacy"
+	RuntimeModeMigrate RuntimeMode = "migrate"
+	RuntimeModeAPI     RuntimeMode = "api"
+	RuntimeModeWorker  RuntimeMode = "worker"
+)
+
 var SystemName = "Router"
 var ServerAddress = "http://localhost:3011"
 var Footer = ""
@@ -175,6 +187,28 @@ var RetryTimes = 0
 var RootUserEmail = ""
 
 var IsMasterNode = true
+
+var Mode = RuntimeModeLegacy
+
+func IsLegacyMode() bool {
+	return Mode == RuntimeModeLegacy
+}
+
+func IsMigrationMode() bool {
+	return Mode == RuntimeModeMigrate
+}
+
+func IsAPIMode() bool {
+	return Mode == RuntimeModeAPI
+}
+
+func IsWorkerMode() bool {
+	return Mode == RuntimeModeWorker
+}
+
+func RunsBackgroundWorkers() bool {
+	return IsWorkerMode() || (IsLegacyMode() && IsMasterNode)
+}
 
 var RequestInterval = time.Duration(0)
 

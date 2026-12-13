@@ -14,7 +14,7 @@
 ### 开发和集成
 
 - HTTP API 契约以 [router.openapi.yaml](openapi/router.openapi.yaml) 为准，接口分层及变更规则见 [API 开发规范](openapi/API开发规范.md) 和 [接口契约说明](openapi/接口契约说明.md)。
-- 身份接入见 [钱包身份登录方案](identity/钱包身份登录方案.md)、[通行证登录方案](identity/通行证登录方案.md)和[用户账户自动注册](identity/用户账户自动注册.md)。
+- 身份接入见 [钱包身份登录方案](identity/钱包身份登录方案.md)、[通行密钥登录方案](identity/通行密钥登录方案.md)和[用户账户自动注册](identity/用户账户自动注册.md)。
 - 模型路由、端点、上游错误和候选切换见 [模型路由](business/模型路由/模型路由方案.md)及该目录下专题文档。
 - Codex 的远端会话续接见 [Codex 跨设备会话续接技术方案](business/模型路由/Codex会话归档与跨设备恢复方案.md)（待评审）。
 - 供应商、渠道和模型目录见 [模型渠道](business/模型渠道/供应商规范.md)及该目录下专题文档。
@@ -35,7 +35,7 @@
 | --- | --- |
 | `architecture/` | Router 核心概念、系统架构和数据结构 |
 | `business/` | 模型路由、模型渠道、计费、访问控制和开放供给等 Router 业务领域 |
-| `identity/` | 钱包身份登录、通行证登录和 Router 本地账户关联 |
+| `identity/` | 钱包身份登录、通行密钥登录和 Router 本地账户关联 |
 | `openapi/` | OpenAPI 契约、接口说明和 API 开发规则 |
 | `operations/` | 部署、配置、排障、运营和工程脚本规范 |
 | `clients/` | 第三方模型客户端配置和使用方法 |

@@ -71,6 +71,33 @@ func InitDB() {
 
 	setDBConns(DB)
 
+	if config.IsMigrationMode() {
+		logger.SysLog("database migration started")
+		if err = migrateDB(); err != nil {
+			logger.FatalLog("failed to migrate database: " + err.Error())
+			return
+		}
+		logger.SysLog("database migrated")
+		return
+	}
+
+	if config.IsAPIMode() || config.IsWorkerMode() {
+		if err = ensureVersionedMigrationsCurrent(DB, migrationScopeMain, mainVersionedMigrations()); err != nil {
+			logger.FatalLog("database schema is not ready: " + err.Error())
+			return
+		}
+		if config.IsWorkerMode() {
+			if err := openSchedulerDB(common.SQLDSN); err != nil {
+				logger.FatalLog("failed to connect scheduler to database: " + err.Error())
+				return
+			}
+		}
+		if err = SyncModelPricingCatalogWithDB(DB); err != nil {
+			logger.SysError("failed to sync model pricing catalog: " + err.Error())
+		}
+		return
+	}
+
 	if !config.IsMasterNode {
 		if err = SyncModelPricingCatalogWithDB(DB); err != nil {
 			logger.SysError("failed to sync model pricing catalog: " + err.Error())
@@ -114,6 +141,21 @@ func migrateDB() error {
 func InitLogDB() {
 	if common.LogSQLDSN == "" {
 		LOG_DB = DB
+		if config.IsMigrationMode() {
+			logger.SysLog("log database migration started")
+			if err := migrateLOGDBWithDSN(common.SQLDSN); err != nil {
+				logger.FatalLog("failed to migrate log database: " + err.Error())
+				return
+			}
+			logger.SysLog("log database migrated")
+			return
+		}
+		if config.IsAPIMode() || config.IsWorkerMode() {
+			if err := ensureVersionedMigrationsCurrent(DB, migrationScopeLog, logVersionedMigrations()); err != nil {
+				logger.FatalLog("log database schema is not ready: " + err.Error())
+			}
+			return
+		}
 		if !config.IsMasterNode {
 			return
 		}
@@ -136,6 +178,22 @@ func InitLogDB() {
 	}
 
 	setDBConns(LOG_DB)
+
+	if config.IsMigrationMode() {
+		logger.SysLog("secondary database migration started")
+		if err = migrateLOGDB(); err != nil {
+			logger.FatalLog("failed to migrate secondary database: " + err.Error())
+			return
+		}
+		logger.SysLog("secondary database migrated")
+		return
+	}
+	if config.IsAPIMode() || config.IsWorkerMode() {
+		if err = ensureVersionedMigrationsCurrent(LOG_DB, migrationScopeLog, logVersionedMigrations()); err != nil {
+			logger.FatalLog("secondary database schema is not ready: " + err.Error())
+		}
+		return
+	}
 
 	if !config.IsMasterNode {
 		return

@@ -8,7 +8,15 @@ if [[ $# -ne 3 ]]; then
 fi
 
 case "$1" in
-  prepare|post-copy|finalize) exit 0 ;;
+  prepare|finalize) exit 0 ;;
+  post-copy)
+    target_dir=$3
+    [[ -f "$target_dir/scripts/migrate.sh" ]] || {
+      printf 'Migration script not found: %s/scripts/migrate.sh\n' "$target_dir" >&2
+      exit 1
+    }
+    exec bash "$target_dir/scripts/migrate.sh"
+    ;;
   copy-config)
     [[ -f "$2/config.yaml" ]] || { printf 'Config file not found: %s/config.yaml\n' "$2" >&2; exit 1; }
     [[ -d "$3" ]] || { printf 'Target directory not found: %s\n' "$3" >&2; exit 1; }
